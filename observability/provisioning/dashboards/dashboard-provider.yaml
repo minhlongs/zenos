@@ -2,7 +2,7 @@
 apiVersion: 1
 
 providers:
-  - name: mekong-dashboards
+  - name: zenos-dashboards
     orgId: 1
     type: file
     disableDeletion: false

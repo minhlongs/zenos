@@ -7,6 +7,14 @@ const path = require('node:path');
 const { ConsensusGate } = require('./consensus-gate');
 const { BlastRadiusEngine } = require('./blast-radius-engine');
 
+function assertSafeGitRef(ref, label = 'branch') {
+  if (!ref || typeof ref !== 'string' || ref.startsWith('-') || ref.includes('..') || !/^[a-zA-Z0-9._/-]+$/.test(ref)) {
+    const err = new Error(`Invalid git ${label} name: ${ref}`);
+    err.statusCode = 400;
+    throw err;
+  }
+}
+
 class PrStager {
   constructor(options = {}) {
     this.workspaceRoot = options.workspaceRoot || process.cwd();
@@ -98,8 +106,15 @@ class PrStager {
       throw err;
     }
 
+    assertSafeGitRef(baseBranch, 'baseBranch');
     const safeWorktreePath = fs.resolveSafe(worktreePath, { roots: [this.workspaceRoot] });
-    const resolvedBranch = branch || this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    const actualBranch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    assertSafeGitRef(actualBranch, 'branch');
+    if (branch && branch !== actualBranch) {
+      const err = new Error(`Branch mismatch: requested '${branch}' does not match worktree HEAD '${actualBranch}'`);
+      err.statusCode = 403;
+      throw err;
+    }
     const headSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
     const diffSummary = this.getDiffSummary(safeWorktreePath, baseBranch);
     const auditorResult = auditorOverride || this.auditWorktreeInvariants(safeWorktreePath, diffSummary.files);
@@ -110,7 +125,7 @@ class PrStager {
     const stagedPr = {
       id: id || `pr_${Date.now()}`,
       worktreePath: safeWorktreePath,
-      branch: resolvedBranch,
+      branch: actualBranch,
       baseBranch,
       headSha,
       commitMessage,
@@ -128,6 +143,7 @@ class PrStager {
   }
 
   promote(worktreePath, baseBranch = 'main', branch = null, options = {}) {
+    assertSafeGitRef(baseBranch, 'baseBranch');
     const safeWorktreePath = fs.resolveSafe(worktreePath, { roots: [this.workspaceRoot] });
     const receipt = this.stagedReceipts.get(safeWorktreePath);
     if (!receipt || !receipt.approved || receipt.consensus?.status !== 'APPROVED') {
@@ -135,9 +151,21 @@ class PrStager {
       err.statusCode = 403;
       throw err;
     }
-    const resolvedBranch = branch || this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    const actualBranch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    assertSafeGitRef(actualBranch, 'branch');
+    if (branch && branch !== actualBranch) {
+      const err = new Error(`Branch mismatch: requested '${branch}' does not match worktree HEAD '${actualBranch}'`);
+      err.statusCode = 403;
+      throw err;
+    }
     const currentHeadSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
-    if (receipt.baseBranch !== baseBranch || receipt.branch !== resolvedBranch || receipt.headSha !== currentHeadSha) {
+    const branchRefSha = this.execGit(['rev-parse', '--verify', actualBranch], this.workspaceRoot);
+    if (
+      receipt.baseBranch !== baseBranch ||
+      receipt.branch !== actualBranch ||
+      receipt.headSha !== currentHeadSha ||
+      branchRefSha !== receipt.headSha
+    ) {
       const err = new Error('Staged receipt mismatch: branch, baseBranch, or HEAD SHA changed since stagePr');
       err.statusCode = 403;
       throw err;
@@ -150,12 +178,11 @@ class PrStager {
         throw err;
       }
     }
-    // Checkout base in main workspace and merge
     this.execGit(['checkout', baseBranch], this.workspaceRoot);
-    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${resolvedBranch}'`, resolvedBranch], this.workspaceRoot);
+    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${actualBranch}'`, receipt.headSha], this.workspaceRoot);
     const mergeSha = this.execGit(['rev-parse', 'HEAD'], this.workspaceRoot);
     this.stagedReceipts.delete(safeWorktreePath);
-    return { success: true, baseBranch, branch: resolvedBranch, mergeSha };
+    return { success: true, baseBranch, branch: actualBranch, mergeSha };
   }
 }
 

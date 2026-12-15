@@ -18,7 +18,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "mekong_mlx_gpu_utilization_percent",
+          "expr": "zenos_mlx_gpu_utilization_percent",
           "legendFormat": "GPU %"
         }
       ],
@@ -45,7 +45,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "mekong_mlx_gpu_utilization_percent",
+          "expr": "zenos_mlx_gpu_utilization_percent",
           "legendFormat": "GPU util"
         }
       ],
@@ -66,7 +66,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(rate(mekong_agent_invocation_ms_count[1m])) * 60",
+          "expr": "sum(rate(zenos_agent_invocation_ms_count[1m])) * 60",
           "legendFormat": "invocations/min"
         }
       ],
@@ -82,7 +82,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(rate(mekong_agent_retry_total_total[1m])) * 60",
+          "expr": "sum(rate(zenos_agent_retry_total_total[1m])) * 60",
           "legendFormat": "retries/min"
         }
       ],

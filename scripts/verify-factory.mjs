@@ -187,7 +187,8 @@ async function main() {
   const app = createApp({ upstreamUrl: `http://127.0.0.1:${stub.port}`, memoryDb: true });
   const proxy = await listenProxy(app, 20129);
   const fePort = 3199;
-  const useProdStart = proxy.port === 20129;
+  const hasNextBuild = fs.existsSync(path.join(ROOT, 'frontend', '.next', 'BUILD_ID'));
+  const useProdStart = proxy.port === 20129 && hasNextBuild;
 
   const feCmd = useProdStart
     ? ['--prefix', 'frontend', 'run', 'start', '--', '-p', String(fePort), '-H', '127.0.0.1']

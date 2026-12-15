@@ -55,6 +55,7 @@ jobs:
       - run: npm --prefix proxy ci
       - run: npm --prefix frontend ci
       - run: npx playwright install chromium
+      - run: npm run build:frontend
       - run: npm run verify:factory
 
   g5-merge-gate:

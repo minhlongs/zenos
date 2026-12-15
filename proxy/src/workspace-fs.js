@@ -95,8 +95,8 @@ function rmSync(targetPath, rmOpts, opts = {}) {
 }
 
 function mkdtempSync(prefix, opts = {}) {
-  const parent = path.dirname(prefix);
-  resolveSafe(parent, { ...opts, write: true });
+  const cleaned = String(prefix || '').replace(/[\\/]+$/, '');
+  resolveSafe(cleaned || prefix, { ...opts, write: true });
   return fs.mkdtempSync(prefix);
 }
 

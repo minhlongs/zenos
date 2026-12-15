@@ -18,7 +18,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(increase(mekong_agent_token_cost_usd_total[24h]))",
+          "expr": "sum(increase(zenos_agent_token_cost_usd_total[24h]))",
           "legendFormat": "USD"
         }
       ],
@@ -43,7 +43,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(increase(mekong_agent_token_cost_usd_total[30d]))",
+          "expr": "sum(increase(zenos_agent_token_cost_usd_total[30d]))",
           "legendFormat": "USD/month"
         }
       ],
@@ -68,7 +68,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(rate(mekong_agent_token_cost_usd_total[5m])) by (agent_name) * 60",
+          "expr": "sum(rate(zenos_agent_token_cost_usd_total[5m])) by (agent_name) * 60",
           "legendFormat": "{{agent_name}}"
         }
       ],
@@ -87,7 +87,7 @@
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "targets": [
         {
-          "expr": "sum(increase(mekong_agent_token_cost_usd_total[24h])) by (agent_name)",
+          "expr": "sum(increase(zenos_agent_token_cost_usd_total[24h])) by (agent_name)",
           "legendFormat": "{{agent_name}}"
         }
       ],

@@ -35,7 +35,9 @@ export function SwarmConsole() {
       if (d.type?.startsWith('swarm_')) {
         const sId = (d.payload?.sessionId as string) || d.sessionId || (d.payload?.id as string);
         if (sId) fetchSwarmSession(sId).then((s) => s && setSession(s));
-        if (d.type === 'swarm_session_complete') setIsRunning(false);
+        if (d.type === 'swarm_session_complete' || d.type === 'swarm_session_failed') {
+          setIsRunning(false);
+        }
       }
     });
   }, [loadLatest, subscribe]);

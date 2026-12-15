@@ -79,16 +79,21 @@ function generateSlicePlan(filePath) {
 }
 
 async function applyPlan(plan, options = {}) {
+  const fsOpts = options.roots ? { roots: options.roots } : {};
+  if (/[;&|`$<>\\\r\n]/.test(String(plan.targetFile || ''))) {
+    throw new Error('Invalid characters in plan.targetFile');
+  }
   const backupPath = `${plan.targetFile}.backup`;
-  fs.copyFileSync(plan.targetFile, backupPath);
+  fs.copyFileSync(plan.targetFile, backupPath, fsOpts);
 
   try {
     for (const f of plan.newFiles) {
-      fs.writeFileSync(f.relativePath, f.content, 'utf-8');
+      fs.writeFileSync(f.relativePath, f.content, 'utf-8', fsOpts);
     }
-    fs.writeFileSync(plan.barrelFacade.relativePath, plan.barrelFacade.content, 'utf-8');
+    fs.writeFileSync(plan.barrelFacade.relativePath, plan.barrelFacade.content, 'utf-8', fsOpts);
 
-    const testCommand = options.testCommand || `node --test ${plan.targetFile.replace('src/', 'tests/').replace('.js', '.test.js')}`;
+    const fallbackTestFile = plan.targetFile.replace('src/', 'tests/').replace('.js', '.test.js');
+    const testCommand = options.testCommand || `node --test ${fallbackTestFile}`;
     const cookRunner = new CookRunner({ maxIterations: 1 });
     const runResult = await cookRunner.runCycle({ maxLoops: 1, testCommand });
 
@@ -113,14 +118,14 @@ async function applyPlan(plan, options = {}) {
       throw new Error(`Consensus failed: ${consensus.reason}`);
     }
 
-    fs.unlinkSync(backupPath);
+    fs.unlinkSync(backupPath, fsOpts);
     return { success: true, plan, consensus };
 
   } catch (error) {
-    fs.copyFileSync(backupPath, plan.targetFile);
-    fs.unlinkSync(backupPath);
+    fs.copyFileSync(backupPath, plan.targetFile, fsOpts);
+    fs.unlinkSync(backupPath, fsOpts);
     for (const f of plan.newFiles) {
-      if (fs.existsSync(f.relativePath)) fs.unlinkSync(f.relativePath);
+      if (fs.existsSync(f.relativePath, fsOpts)) fs.unlinkSync(f.relativePath, fsOpts);
     }
     return { success: false, error: error.message };
   }

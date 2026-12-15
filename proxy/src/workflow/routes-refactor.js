@@ -46,27 +46,39 @@ function createRefactorRouter(options = {}) {
       const { plan, testCommand } = req.body || {};
       if (!plan || !plan.targetFile) return res.status(400).json({ error: 'Valid plan is required' });
 
+      if (plan.barrelFacade?.relativePath && plan.barrelFacade.relativePath !== plan.targetFile) {
+        return res.status(400).json({ error: 'barrelFacade.relativePath must match plan.targetFile' });
+      }
       resolveSafe(plan.targetFile, { roots: safeRoots, write: true });
       for (const f of plan.newFiles || []) {
         resolveSafe(f.relativePath, { roots: safeRoots, write: true });
-      }
-      if (plan.barrelFacade?.relativePath) {
-        resolveSafe(plan.barrelFacade.relativePath, { roots: safeRoots, write: true });
       }
       if (testCommand) {
         if (typeof testCommand !== 'string' || /[;&|`$<>\\\r\n]/.test(testCommand)) {
           return res.status(403).json({ error: 'Command blocked by policy: shell metacharacters are not allowed in testCommand' });
         }
-        const trimmedCmd = testCommand.trim();
-        const isAllowedRunner = /^(node\s+--test(\s+[a-zA-Z0-9_./-]+)*|npm\s+(test|run\s+test(:[a-zA-Z0-9_-]+)?))$/.test(trimmedCmd);
-        const risk = classifyCommand(trimmedCmd);
-        if (!isAllowedRunner || risk.tier === RISK_TIERS.BLOCKED || risk.tier === RISK_TIERS.DANGEROUS) {
+        const tokens = testCommand.trim().split(/\s+/);
+        const isNpmTest = tokens[0] === 'npm' && (
+          (tokens.length === 2 && tokens[1] === 'test') ||
+          (tokens.length === 3 && tokens[1] === 'run' && /^test(:[a-zA-Z0-9_-]+)?$/.test(tokens[2]))
+        );
+        const isNodeTest = tokens[0] === 'node' && tokens[1] === '--test';
+        if (isNodeTest) {
+          for (const arg of tokens.slice(2)) {
+            if (arg.startsWith('-') || arg.includes('..') || !/^[a-zA-Z0-9_./-]+\.js$/.test(arg)) {
+              return res.status(403).json({ error: `Command blocked by policy: invalid test argument (${arg})` });
+            }
+            resolveSafe(arg, { roots: safeRoots });
+          }
+        }
+        const risk = classifyCommand(testCommand.trim());
+        if ((!isNpmTest && !isNodeTest) || risk.tier === RISK_TIERS.BLOCKED || risk.tier === RISK_TIERS.DANGEROUS) {
           return res.status(403).json({ error: `Command blocked by policy (${risk.tier}): only allowlisted test runners are permitted` });
         }
       }
 
       broadcast('refactor_start', { targetFile: plan.targetFile });
-      const result = await applyPlan(plan, { testCommand });
+      const result = await applyPlan(plan, { testCommand, roots: safeRoots });
 
       if (result.success) {
         broadcast('refactor_complete', { targetFile: plan.targetFile, consensus: result.consensus });

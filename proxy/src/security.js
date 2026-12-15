@@ -9,7 +9,8 @@ const SENSITIVE_HEADERS = new Set(['authorization', 'x-api-key', 'cookie', 'set-
 function dnsRebindingGuard(req, res, next) {
   const host = req.headers.host || '';
   const hostWithoutPort = host.split(':')[0].toLowerCase();
-  const allowed = hostWithoutPort === 'localhost' || hostWithoutPort === '127.0.0.1' || hostWithoutPort === '::1';
+  const allowDockerHost = process.env.ZENOS_ALLOW_DOCKER_HOST === '1' && hostWithoutPort === 'host.docker.internal';
+  const allowed = hostWithoutPort === 'localhost' || hostWithoutPort === '127.0.0.1' || hostWithoutPort === '::1' || allowDockerHost;
 
   if (!allowed) {
     return res.status(403).json({
