@@ -87,7 +87,7 @@ class ReflexionLoop extends EventEmitter {
     return critique;
   }
 
-  async generatePatch({ task, targetFile, diag, critique }) {
+  async generatePatch({ task, targetFile, diag: _diag, critique }) {
     if (!this.modelClient) return null;
 
     const prompt = `You are a self-healing code repair assistant.

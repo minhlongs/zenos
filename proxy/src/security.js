@@ -30,8 +30,8 @@ function redactSecrets(text) {
   if (typeof text !== 'string') return text;
   return text
     .replace(/(sk-ant-[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
-    .replace(/(Bearer\s+)[a-zA-Z0-9_\-\.]{10,}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/(api[_-]?key[:=]\s*)[a-zA-Z0-9_\-]{8,}/gi, '$1[REDACTED_KEY]');
+    .replace(/(Bearer\s+)[a-zA-Z0-9_.-]{10,}/gi, '$1[REDACTED_TOKEN]')
+    .replace(/(api[_-]?key[:=]\s*)[a-zA-Z0-9_-]{8,}/gi, '$1[REDACTED_KEY]');
 }
 
 /**

@@ -1,0 +1,28 @@
+{
+  "name": "zenos",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ZenOS — Local AI Workstation Platform for Apple Silicon",
+  "scripts": {
+    "bootstrap": "npm ci && npm --prefix proxy ci && npm --prefix frontend ci",
+    "doctor": "node scripts/zenos-doctor.mjs",
+    "test:proxy": "npm --prefix proxy test",
+    "test": "npm run test:proxy",
+    "lint:proxy": "npx eslint proxy/src cli scripts",
+    "lint:frontend": "npm --prefix frontend run lint",
+    "lint": "npm run lint:proxy && npm run lint:frontend",
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
+    "build:frontend": "npm --prefix frontend run build",
+    "check:loc": "node scripts/check-loc.mjs",
+    "check:agentkit": "bash scripts/ci/check-no-duplicate-agentkit.sh",
+    "verify:factory": "node scripts/verify-factory.mjs",
+    "verify:all": "npm run check:loc && npm run check:agentkit && npm run lint && npm run test:proxy && npm run typecheck:frontend && npm run build:frontend && npm run verify:factory"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "eslint": "^9.18.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

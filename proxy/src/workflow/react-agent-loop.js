@@ -4,7 +4,7 @@ const EventEmitter = require('node:events');
 const crypto = require('node:crypto');
 const { ToolHarness } = require('./tool-harness');
 const { parseToolCalls } = require('./tool-parser');
-const { compactMessages, estimateTokens } = require('./context-compactor');
+const { compactMessages } = require('./context-compactor');
 
 class ReactAgentLoop extends EventEmitter {
   constructor(options = {}) {
@@ -40,7 +40,7 @@ Workflow Rules:
 3. If the task is finished, explain the result directly without <tool_call> tags.`;
   }
 
-  async run({ prompt, taskId = null, workspaceRoot = null, maxIterations = null } = {}) {
+  async run({ prompt, taskId = null, _workspaceRoot = null, maxIterations = null } = {}) {
     if (!prompt) throw new Error('prompt is required');
     const id = taskId || `agent_${crypto.randomUUID()}`;
     const limit = maxIterations || this.maxIterations;

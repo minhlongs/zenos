@@ -1,0 +1,65 @@
+name: ZenOS CI Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  g1-validation-and-lint:
+    name: G1 — LOC Ceiling, ESLint & Proxy Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm --prefix proxy ci
+      - run: npm run check:loc
+      - run: npm run lint:proxy
+      - run: npm run test:proxy
+
+  g2-agentkit-guards:
+    name: G2 — Thin AgentKit & Frontmatter Guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/ci/check-no-duplicate-agentkit.sh
+      - run: bash scripts/ci/check-frontmatter.sh
+
+  g3-frontend-quality:
+    name: G3 — Frontend TypeCheck, Lint & Next Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix frontend ci
+      - run: npm run typecheck:frontend
+      - run: npm run lint:frontend
+      - run: npm run build:frontend
+
+  g4-e2e-factory:
+    name: G4 — Factory E2E Smoke (Playwright + CLI)
+    needs: [g1-validation-and-lint, g3-frontend-quality]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm --prefix proxy ci
+      - run: npm --prefix frontend ci
+      - run: npx playwright install chromium
+      - run: npm run verify:factory
+
+  g5-merge-gate:
+    name: G5 — Merge Readiness Summary
+    needs: [g1-validation-and-lint, g2-agentkit-guards, g3-frontend-quality, g4-e2e-factory]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "All 5 ZenOS CI gates passed."

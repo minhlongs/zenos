@@ -2,7 +2,7 @@
 'use strict';
 
 const express = require('express');
-const { analyzeDirectory, analyzeFile } = require('./complexity-engine.js');
+const { analyzeDirectory } = require('./complexity-engine.js');
 const { generateSlicePlan, applyPlan } = require('./refactor-controller.js');
 
 function createRefactorRouter(options = {}) {

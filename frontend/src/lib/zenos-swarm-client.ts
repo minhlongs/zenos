@@ -4,10 +4,7 @@ import {
   SwarmRunResponse
 } from '../types/swarm';
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_ZENOS_URL ||
-  process.env.NEXT_PUBLIC_PROXY_URL ||
-  'http://127.0.0.1:20129';
+import { ZENOS_PROXY_URL as BASE_URL } from './zenos-config';
 
 export async function triggerSwarmRun(
   options: SwarmRunOptions

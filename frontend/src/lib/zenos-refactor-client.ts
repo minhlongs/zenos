@@ -1,7 +1,7 @@
 // frontend/src/lib/zenos-refactor-client.ts - Client SDK for Refactor Engine
 import { WorkspaceAnalysis, SlicePlan, RefactorConsensusResult } from '../types/refactor';
 
-const BASE_URL = process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:20129';
+import { ZENOS_PROXY_URL as BASE_URL } from './zenos-config';
 
 export async function fetchRefactorAnalysis(path?: string): Promise<WorkspaceAnalysis | null> {
   try {

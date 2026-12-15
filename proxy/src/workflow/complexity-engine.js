@@ -101,7 +101,7 @@ function analyzeFile(filePath) {
   };
 }
 
-function analyzeDirectory(dirPath, options = {}) {
+function analyzeDirectory(dirPath, _options = {}) {
   const resolvedDir = path.resolve(dirPath);
   const results = [];
 
@@ -115,7 +115,7 @@ function analyzeDirectory(dirPath, options = {}) {
       if (entry.isDirectory()) {
         walk(fullPath);
       } else if (entry.isFile() && SUPPORTED_EXTS.has(path.extname(entry.name))) {
-        try { results.push(analyzeFile(fullPath)); } catch {}
+        try { results.push(analyzeFile(fullPath)); } catch (_err) { continue; }
       }
     }
   }

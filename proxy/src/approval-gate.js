@@ -83,7 +83,7 @@ class ApprovalGate {
   listActive() {
     const now = Date.now();
     const list = [];
-    for (const [id, rec] of this.requests.entries()) {
+    for (const rec of this.requests.values()) {
       if (rec.status === APPROVAL_STATUS.PENDING && now > rec.expiresAtMs) {
         rec.status = APPROVAL_STATUS.EXPIRED;
       }

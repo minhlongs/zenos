@@ -27,14 +27,16 @@
 
 ```
 ZenOS/
-├── .agentkit/         # AgentKit ownership & kit tracking manifest
-├── .claude/           # Claude Code workspace configuration & rules
-├── frontend/          # Next.js 14 Management Dashboard & Web UI
-├── proxy/             # Express.js Proxy Server (Port 20129)
-├── memory/            # Local memory layers (SQLite, Vector, Markdown)
+├── .claude/           # Thin project AgentKit layer (inherits global ~/.claude/)
+├── .github/workflows/ # 5-gate CI pipeline (LOC, ESLint, Proxy, Frontend, E2E)
+├── CLAUDE.md          # Agent entrypoint & feature map
+├── cli/               # Node.js CLI tools (zen, cook, goal) -> Port 20129
+├── docs/              # Code standards, harness contract & architecture docs
+├── frontend/          # Next.js 14 Management Dashboard & Web UI (Port 3000)
+├── observability/     # Opt-in OTel/Prometheus/Grafana stack (127.0.0.1)
 ├── plans/             # Architecture specifications & roadmap plans
-├── scripts/           # Automation & model management utilities
-├── skills/            # Model routing & skill definitions
+├── proxy/             # Express.js Proxy Server & Workflow Engine (Port 20129)
+├── scripts/           # Bootstrap, doctor, LOC check, CI guards & E2E smoke
 └── .env.example       # Environment configuration template
 ```
 

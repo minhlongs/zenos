@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { fetchBenchmarks, triggerEvalRun, fetchEvalRuns } from '../lib/zenos-eval-client';
 import { EvalBenchmarkMeta, EvalRunSummary, EvalCaseResult } from '../types/eval';
+import { useFactoryEvents } from '../hooks/useFactoryEvents';
 import { Play, CheckCircle2, XCircle, RotateCw, Activity, Terminal, ShieldCheck } from 'lucide-react';
 
 export function EvalConsole() {
@@ -12,6 +13,7 @@ export function EvalConsole() {
   const [runs, setRuns] = useState<EvalRunSummary[]>([]);
   const [activeSummary, setActiveSummary] = useState<EvalRunSummary | null>(null);
   const [selectedCase, setSelectedCase] = useState<EvalCaseResult | null>(null);
+  const { subscribe } = useFactoryEvents();
 
   const loadData = useCallback(async () => {
     const [bList, rList] = await Promise.all([fetchBenchmarks(), fetchEvalRuns(10)]);
@@ -22,21 +24,16 @@ export function EvalConsole() {
 
   useEffect(() => {
     loadData();
-    const es = new EventSource(`${process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:4000'}/v1/factory/events`);
-    es.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as { type: string; payload: unknown };
-        if (parsed.type === 'eval_summary') {
-          setActiveSummary(parsed.payload as EvalRunSummary);
-          setIsRunning(false);
-          loadData();
-        } else if (parsed.type === 'eval_error') {
-          setIsRunning(false);
-        }
-      } catch { /* ignore non-json SSE */ }
-    };
-    return () => es.close();
-  }, [loadData]);
+    return subscribe((parsed) => {
+      if (parsed.type === 'eval_summary') {
+        setActiveSummary(parsed.payload as unknown as EvalRunSummary);
+        setIsRunning(false);
+        loadData();
+      } else if (parsed.type === 'eval_error') {
+        setIsRunning(false);
+      }
+    });
+  }, [loadData, subscribe]);
 
   const handleRun = async (wait: boolean) => {
     if (isRunning) return;

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { runAgentTask } from '../lib/zenos-client';
 import { AgentEventMessage } from '../types/factory';
+import { useFactoryEvents } from '../hooks/useFactoryEvents';
 import { Bot, Play, CheckCircle2, AlertTriangle, Terminal, Code, MessageSquare } from 'lucide-react';
 
 export function AgentConsole() {
@@ -11,32 +12,23 @@ export function AgentConsole() {
   const [taskId, setTaskId] = useState<string | null>(null);
   const [events, setEvents] = useState<AgentEventMessage[]>([]);
   const [finalOutput, setFinalOutput] = useState<string | null>(null);
+  const { subscribe } = useFactoryEvents();
 
   useEffect(() => {
-    const sseUrl = `${process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:4000'}/v1/factory/events`;
-    const es = new EventSource(sseUrl);
-
-    es.onmessage = (event) => {
-      try {
-        const parsed = JSON.parse(event.data) as { type: string; payload: unknown };
-        if (parsed.type.startsWith('agent_')) {
-          const agentEvt = { type: parsed.type, ...(parsed.payload as object) } as AgentEventMessage;
-          setEvents((prev) => [...prev, agentEvt]);
-          if (agentEvt.type === 'agent_complete' && agentEvt.output) {
-            setFinalOutput(agentEvt.output);
-            setIsRunning(false);
-          }
-          if (agentEvt.type === 'agent_error') {
-            setIsRunning(false);
-          }
+    return subscribe((parsed) => {
+      if (parsed.type.startsWith('agent_')) {
+        const agentEvt = { type: parsed.type, ...(parsed.payload || {}) } as AgentEventMessage;
+        setEvents((prev) => [...prev, agentEvt]);
+        if (agentEvt.type === 'agent_complete' && agentEvt.output) {
+          setFinalOutput(agentEvt.output);
+          setIsRunning(false);
         }
-      } catch {
-        // Ignore unparseable SSE frames
+        if (agentEvt.type === 'agent_error') {
+          setIsRunning(false);
+        }
       }
-    };
-
-    return () => es.close();
-  }, []);
+    });
+  }, [subscribe]);
 
   const handleRun = async () => {
     if (!prompt.trim() || isRunning) return;

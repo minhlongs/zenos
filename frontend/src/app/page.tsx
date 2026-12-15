@@ -16,10 +16,11 @@ import { SwarmConsole } from '../components/SwarmConsole';
 import { RefactorConsole } from '../components/RefactorConsole';
 import { WorktreeConsole } from '../components/WorktreeConsole';
 import { BrainstormConsole } from '../components/BrainstormConsole';
+import { FactoryEventsProvider } from '../context/FactoryEventsProvider';
 import { useFactoryEvents } from '../hooks/useFactoryEvents';
 import { RefreshCw, Activity, Cpu } from 'lucide-react';
 
-export default function DashboardPage() {
+function DashboardContent() {
   const [tab, setTab] = useState<'factory' | 'observability'>('factory');
   const [summary, setSummary] = useState<TelemetrySummary | null>(null);
   const [approvals, setApprovals] = useState<ApprovalRecord[]>([]);
@@ -117,5 +118,13 @@ export default function DashboardPage() {
         </div>
       )}
     </main>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <FactoryEventsProvider>
+      <DashboardContent />
+    </FactoryEventsProvider>
   );
 }

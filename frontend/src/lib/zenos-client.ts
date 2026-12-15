@@ -1,7 +1,7 @@
 import { TelemetrySummary, ApprovalRecord, TelemetryEvent } from '../types/zenos';
 import { ZenPlan, CookCycleResult, GoalStatus, SupervisorStatus, AgentRunResponse } from '../types/factory';
 
-const BASE_URL = process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:4000';
+import { ZENOS_PROXY_URL as BASE_URL } from './zenos-config';
 
 export async function fetchTelemetry(): Promise<{ summary: TelemetrySummary; recentEvents: TelemetryEvent[] } | null> {
   try {
