@@ -54,9 +54,14 @@ function createRefactorRouter(options = {}) {
         resolveSafe(plan.barrelFacade.relativePath, { roots: safeRoots, write: true });
       }
       if (testCommand) {
-        const risk = classifyCommand(testCommand);
-        if (risk.tier === RISK_TIERS.BLOCKED || risk.tier === RISK_TIERS.DANGEROUS) {
-          return res.status(403).json({ error: `Command blocked by policy (${risk.tier}): ${risk.reason}` });
+        if (typeof testCommand !== 'string' || /[;&|`$<>\\\r\n]/.test(testCommand)) {
+          return res.status(403).json({ error: 'Command blocked by policy: shell metacharacters are not allowed in testCommand' });
+        }
+        const trimmedCmd = testCommand.trim();
+        const isAllowedRunner = /^(node\s+--test(\s+[a-zA-Z0-9_./-]+)*|npm\s+(test|run\s+test(:[a-zA-Z0-9_-]+)?))$/.test(trimmedCmd);
+        const risk = classifyCommand(trimmedCmd);
+        if (!isAllowedRunner || risk.tier === RISK_TIERS.BLOCKED || risk.tier === RISK_TIERS.DANGEROUS) {
+          return res.status(403).json({ error: `Command blocked by policy (${risk.tier}): only allowlisted test runners are permitted` });
         }
       }
 

@@ -11,6 +11,7 @@ class ReactAgentLoop extends EventEmitter {
   constructor(options = {}) {
     super();
     this.modelClient = options.modelClient || null;
+    this.strictModelClient = Boolean(options.strictModelClient);
     this.concurrencyGate = options.concurrencyGate || null;
     this.taskStore = options.taskStore || null;
     this.supervisor = options.supervisor || null;

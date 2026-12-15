@@ -99,6 +99,8 @@ class PrStager {
     }
 
     const safeWorktreePath = fs.resolveSafe(worktreePath, { roots: [this.workspaceRoot] });
+    const resolvedBranch = branch || this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    const headSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
     const diffSummary = this.getDiffSummary(safeWorktreePath, baseBranch);
     const auditorResult = auditorOverride || this.auditWorktreeInvariants(safeWorktreePath, diffSummary.files);
     const consensus = this.consensusGate.evaluate(verifierResult, auditorResult);
@@ -108,8 +110,9 @@ class PrStager {
     const stagedPr = {
       id: id || `pr_${Date.now()}`,
       worktreePath: safeWorktreePath,
-      branch,
+      branch: resolvedBranch,
       baseBranch,
+      headSha,
       commitMessage,
       consensus,
       diffSummary,
@@ -132,6 +135,13 @@ class PrStager {
       err.statusCode = 403;
       throw err;
     }
+    const resolvedBranch = branch || this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    const currentHeadSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
+    if (receipt.baseBranch !== baseBranch || receipt.branch !== resolvedBranch || receipt.headSha !== currentHeadSha) {
+      const err = new Error('Staged receipt mismatch: branch, baseBranch, or HEAD SHA changed since stagePr');
+      err.statusCode = 403;
+      throw err;
+    }
     if (this.approvalGate) {
       const approvalId = options.approvalId;
       if (!approvalId || !this.approvalGate.isApproved(approvalId)) {
@@ -140,15 +150,12 @@ class PrStager {
         throw err;
       }
     }
-    if (!branch) {
-      branch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
-    }
     // Checkout base in main workspace and merge
     this.execGit(['checkout', baseBranch], this.workspaceRoot);
-    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${branch}'`, branch], this.workspaceRoot);
+    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${resolvedBranch}'`, resolvedBranch], this.workspaceRoot);
     const mergeSha = this.execGit(['rev-parse', 'HEAD'], this.workspaceRoot);
     this.stagedReceipts.delete(safeWorktreePath);
-    return { success: true, baseBranch, branch, mergeSha };
+    return { success: true, baseBranch, branch: resolvedBranch, mergeSha };
   }
 }
 

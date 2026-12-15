@@ -5,11 +5,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { validatePath } = require('./path-guard');
 
-const PROTECTED_WRITE_SEGMENTS = [
-  `${path.sep}.git${path.sep}`,
-  `${path.sep}.claude${path.sep}hooks${path.sep}`
+const IS_CASE_INSENSITIVE = process.platform === 'darwin' || process.platform === 'win32';
+const PROTECTED_WRITE_DIRS = [
+  `${path.sep}.git`,
+  `${path.sep}.claude${path.sep}hooks`
 ];
-const PROTECTED_BASENAMES = new Set(['.env', '.env.local', '.env.production']);
+const ENV_FILE_PATTERN = /^\.env(\..+)?$/i;
 
 function getDefaultRoots() {
   const roots = [process.cwd(), os.tmpdir()];
@@ -19,11 +20,13 @@ function getDefaultRoots() {
 function assertWritableZone(resolvedPath, allowProtected = false) {
   if (allowProtected) return;
   const base = path.basename(resolvedPath);
-  if (PROTECTED_BASENAMES.has(base)) {
+  if (ENV_FILE_PATTERN.test(base)) {
     throw new Error(`Write denied to protected file: ${base}`);
   }
-  for (const seg of PROTECTED_WRITE_SEGMENTS) {
-    if (resolvedPath.includes(seg)) {
+  const normalized = IS_CASE_INSENSITIVE ? resolvedPath.toLowerCase() : resolvedPath;
+  for (const dir of PROTECTED_WRITE_DIRS) {
+    const cmp = IS_CASE_INSENSITIVE ? dir.toLowerCase() : dir;
+    if (normalized.endsWith(cmp) || normalized.includes(`${cmp}${path.sep}`)) {
       throw new Error(`Write denied to protected zone: ${resolvedPath}`);
     }
   }
