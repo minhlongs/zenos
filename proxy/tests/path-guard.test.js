@@ -18,7 +18,7 @@ describe('Workspace Path Jail (Gate 4)', () => {
   });
 
   it('rejects path traversal attempts with ../', () => {
-    const malicious = path.join(tmpRoot, '..', '..', 'etc', 'passwd');
+    const malicious = path.join(tmpRoot, '..', 'outside-sibling.txt');
     assert.equal(isPathAllowed(malicious, allowedRoots), false);
     assert.throws(() => {
       validatePath(malicious, allowedRoots);
