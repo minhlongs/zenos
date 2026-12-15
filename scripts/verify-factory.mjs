@@ -150,14 +150,14 @@ async function runPlaywrightSmoke(frontendUrl, proxyPort) {
     if (sseCount !== 1) {
       throw new Error(`Expected exactly 1 SSE connection (/v1/factory/events), observed ${sseCount}`);
     }
+    if (failedRequests.length > 0) {
+      throw new Error(`Failed network requests: ${failedRequests.join(' | ')}`);
+    }
     if (consoleErrors.length > 0) {
       throw new Error(`Browser console errors: ${consoleErrors.join(' | ')}`);
     }
     if (pageErrors.length > 0) {
       throw new Error(`Browser page errors: ${pageErrors.join(' | ')}`);
-    }
-    if (failedRequests.length > 0) {
-      throw new Error(`Failed network requests: ${failedRequests.join(' | ')}`);
     }
 
     const healthRes = await fetch(`http://127.0.0.1:${proxyPort}/health`);
