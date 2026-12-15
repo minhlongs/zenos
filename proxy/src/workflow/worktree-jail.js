@@ -108,7 +108,7 @@ class WorktreeJail {
 
   removeWorktree(id, options = {}) {
     if (!id || typeof id !== 'string') throw new Error('Worktree ID is required');
-    if (id.includes('..') || id.includes('/') || id.includes('\\') || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+    if (id.includes('..') || id.includes('/') || id.includes('\\') || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) {
       const err = new Error(`Invalid worktree ID (path traversal rejected): ${id}`);
       err.statusCode = 403;
       throw err;

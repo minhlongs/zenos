@@ -26,6 +26,8 @@ const { createDashboardRouter } = require('./routes-dashboard');
 const { createAnthropicRouter } = require('./routes-anthropic');
 const { createFactoryRouter } = require('./workflow/routes-factory');
 const { EvalStore } = require('./workflow/eval-store');
+const { ModelClient } = require('./model-client');
+const { HostPressureMonitor } = require('./host-pressure');
 
 function createApp(options = {}) {
   const app = express();
@@ -66,6 +68,8 @@ function createApp(options = {}) {
   app.use(express.json({ limit: options.bodyLimit || BODY_LIMIT }));
 
   const evalStore = options.evalStore || new EvalStore(db);
+  const modelClient = options.modelClient || new ModelClient({ upstreamUrls, defaultModel });
+  const hostPressure = options.hostPressure || new HostPressureMonitor();
 
   // Mount API routers
   app.use('/v1', createAnthropicRouter({
@@ -78,7 +82,14 @@ function createApp(options = {}) {
   app.use('/v1', createMemoryRouter({ taskStore, markdownDir }));
   app.use('/v1', createSecurityRouter({ approvalGate, allowedRoots: options.allowedRoots }));
   app.use('/v1', createTelemetryRouter({ telemetry }));
-  app.use('/v1/factory', createFactoryRouter({ taskStore, evalStore, db }));
+  app.use('/v1/factory', createFactoryRouter({
+    taskStore,
+    evalStore,
+    db,
+    modelClient,
+    concurrencyGate: gate,
+    approvalGate
+  }));
   app.use('/dashboard', createDashboardRouter({ telemetry, approvalGate }));
 
   // GET /health
@@ -88,6 +99,7 @@ function createApp(options = {}) {
       uptime: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
       queue: gate.getMetrics(),
+      hostPressure: hostPressure.getStatus(),
       upstreams: upstreamUrls,
       telemetry: telemetry.getSummary()
     });

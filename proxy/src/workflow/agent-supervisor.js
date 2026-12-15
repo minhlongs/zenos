@@ -96,11 +96,7 @@ class AgentSupervisor extends EventEmitter {
     this.activeTasks.delete(task.taskId);
 
     if (task.jailId) {
-      const jails = ProcessJail.getActiveJails();
-      const target = jails.find(j => j.jailId === task.jailId);
-      if (target) {
-        ProcessJail.killAll('SIGKILL');
-      }
+      ProcessJail.killById(task.jailId, 'SIGKILL');
     }
 
     if (this.taskStore && typeof this.taskStore.updateTaskStatus === 'function') {

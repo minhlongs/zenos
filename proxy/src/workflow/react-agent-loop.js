@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { ToolHarness } = require('./tool-harness');
 const { parseToolCalls } = require('./tool-parser');
 const { compactMessages } = require('./context-compactor');
+const { ModelClientNotConfiguredError } = require('../model-client');
 
 class ReactAgentLoop extends EventEmitter {
   constructor(options = {}) {
@@ -141,14 +142,19 @@ Workflow Rules:
 
   async _callModel(messages) {
     if (!this.modelClient) {
-      // Default mock completion for standalone test harnesses if no client provided
+      if (this.strictModelClient || process.env.NODE_ENV === 'production') {
+        throw new ModelClientNotConfiguredError();
+      }
       return 'I have completed the task with no tools required.';
     }
 
-    const invoke = () => this.modelClient.chatCompletion({
-      model: this.model,
-      messages
-    });
+    const invoke = async () => {
+      if (typeof this.modelClient.chatCompletion === 'function') {
+        return await this.modelClient.chatCompletion({ model: this.model, messages });
+      }
+      const res = await this.modelClient.createChatCompletion({ model: this.model, messages });
+      return res?.choices?.[0]?.message?.content || '';
+    };
 
     if (this.concurrencyGate) {
       return await this.concurrencyGate.enqueue(invoke);

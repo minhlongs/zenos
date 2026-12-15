@@ -5,29 +5,57 @@ const { EventEmitter } = require('node:events');
 
 const activeJails = new Map();
 
+function killChildTree(handle, signal = 'SIGTERM', emitter = null) {
+  if (!handle || !handle.child || !handle.child.pid) return false;
+  const pid = handle.child.pid;
+  try {
+    process.kill(-pid, signal);
+    emitter?.emit('killed', { jailId: handle.jailId, pid, signal });
+    return true;
+  } catch {
+    try {
+      handle.child.kill(signal);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 class ProcessJail extends EventEmitter {
   constructor(options = {}) {
     super();
     this.defaultTimeoutMs = options.defaultTimeoutMs || 30000;
     this.gracePeriodMs = options.gracePeriodMs || 1000;
+    this.lastHandle = null;
+  }
+
+  get jailId() {
+    return this.lastHandle ? this.lastHandle.jailId : null;
   }
 
   static getActiveJails() {
-    return Array.from(activeJails.values()).map(jail => ({
-      jailId: jail.jailId,
-      pid: jail.child ? jail.child.pid : null,
-      pgid: jail.child ? jail.child.pid : null,
-      command: jail.command,
-      startedAt: jail.startedAt,
-      timedOut: jail.timedOut
+    return Array.from(activeJails.values()).map((handle) => ({
+      jailId: handle.jailId,
+      pid: handle.child ? handle.child.pid : null,
+      pgid: handle.child ? handle.child.pid : null,
+      command: handle.command,
+      startedAt: handle.startedAt,
+      timedOut: handle.timedOut
     }));
+  }
+
+  static killById(jailId, signal = 'SIGKILL') {
+    const handle = activeJails.get(jailId);
+    if (!handle || !handle.child || handle.child.killed) return false;
+    return handle.kill(signal);
   }
 
   static killAll(signal = 'SIGKILL') {
     let killed = 0;
-    for (const jail of activeJails.values()) {
-      if (jail.child && !jail.child.killed) {
-        jail.kill(signal);
+    for (const handle of activeJails.values()) {
+      if (handle.child && !handle.child.killed) {
+        handle.kill(signal);
         killed++;
       }
     }
@@ -42,10 +70,15 @@ class ProcessJail extends EventEmitter {
       const env = { ...process.env, ...(options.env || {}) };
       delete env.NODE_TEST_CONTEXT;
 
-      this.command = `${command} ${args.join(' ')}`.trim();
-      this.startedAt = new Date().toISOString();
-      this.timedOut = false;
-      this.jailId = options.jailId || `jail_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const jailId = options.jailId || `jail_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const handle = {
+        jailId,
+        command: `${command} ${args.join(' ')}`.trim(),
+        startedAt: new Date().toISOString(),
+        timedOut: false,
+        child: null,
+        kill: (sig = 'SIGTERM') => killChildTree(handle, sig, this)
+      };
 
       let stdout = '';
       let stderr = '';
@@ -53,7 +86,7 @@ class ProcessJail extends EventEmitter {
       let graceTimer = null;
 
       try {
-        this.child = spawn(command, args, {
+        handle.child = spawn(command, args, {
           cwd,
           env,
           detached: true,
@@ -71,46 +104,46 @@ class ProcessJail extends EventEmitter {
         });
       }
 
-      const pid = this.child.pid;
-      activeJails.set(this.jailId, this);
-      this.emit('spawn', { jailId: this.jailId, pid, command: this.command });
+      this.lastHandle = handle;
+      const pid = handle.child.pid;
+      activeJails.set(jailId, handle);
+      this.emit('spawn', { jailId, pid, command: handle.command });
 
-      if (this.child.stdout) {
-        this.child.stdout.on('data', chunk => { stdout += chunk.toString(); });
+      if (handle.child.stdout) {
+        handle.child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
       }
-      if (this.child.stderr) {
-        this.child.stderr.on('data', chunk => { stderr += chunk.toString(); });
+      if (handle.child.stderr) {
+        handle.child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
       }
 
       const cleanup = () => {
         if (timeoutTimer) clearTimeout(timeoutTimer);
         if (graceTimer) clearTimeout(graceTimer);
-        activeJails.delete(this.jailId);
+        activeJails.delete(jailId);
       };
 
       timeoutTimer = setTimeout(() => {
-        this.timedOut = true;
-        this.emit('timeout', { jailId: this.jailId, pid });
-        this.killProcessTree('SIGTERM');
-
+        handle.timedOut = true;
+        this.emit('timeout', { jailId, pid });
+        handle.kill('SIGTERM');
         graceTimer = setTimeout(() => {
-          this.killProcessTree('SIGKILL');
+          handle.kill('SIGKILL');
         }, this.gracePeriodMs);
       }, timeoutMs);
 
-      this.child.on('error', (err) => {
+      handle.child.on('error', (err) => {
         cleanup();
         resolve({
           exitCode: 1,
           stdout,
           stderr: stderr ? `${stderr}\n${err.message}` : err.message,
           durationMs: Date.now() - startTime,
-          timedOut: this.timedOut,
+          timedOut: handle.timedOut,
           killed: true
         });
       });
 
-      this.child.on('close', (code, signal) => {
+      handle.child.on('close', (code, signal) => {
         cleanup();
         resolve({
           exitCode: code !== null ? code : (signal ? 128 : 1),
@@ -118,33 +151,15 @@ class ProcessJail extends EventEmitter {
           stdout,
           stderr,
           durationMs: Date.now() - startTime,
-          timedOut: this.timedOut,
-          killed: this.timedOut || Boolean(signal)
+          timedOut: handle.timedOut,
+          killed: handle.timedOut || Boolean(signal)
         });
       });
     });
   }
 
   kill(signal = 'SIGTERM') {
-    return this.killProcessTree(signal);
-  }
-
-  killProcessTree(signal = 'SIGTERM') {
-    if (!this.child || !this.child.pid) return false;
-    const pid = this.child.pid;
-    try {
-      // In POSIX, negative PID targets the entire process group
-      process.kill(-pid, signal);
-      this.emit('killed', { jailId: this.jailId, pid, signal });
-      return true;
-    } catch {
-      try {
-        this.child.kill(signal);
-        return true;
-      } catch {
-        return false;
-      }
-    }
+    return killChildTree(this.lastHandle, signal, this);
   }
 }
 
