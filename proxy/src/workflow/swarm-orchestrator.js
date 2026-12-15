@@ -143,11 +143,17 @@ class SwarmOrchestrator extends EventEmitter {
 
   async _callModel(prompt) {
     const fn = async () => {
-      const res = await this.modelClient.createChatCompletion({
+      if (typeof this.modelClient.createChatCompletion === 'function') {
+        const res = await this.modelClient.createChatCompletion({
+          model: this.model,
+          messages: [{ role: 'user', content: prompt }]
+        });
+        return res.choices?.[0]?.message?.content || '';
+      }
+      return await this.modelClient.chatCompletion({
         model: this.model,
         messages: [{ role: 'user', content: prompt }]
       });
-      return res.choices?.[0]?.message?.content || '';
     };
     if (this.concurrencyGate) {
       return await this.concurrencyGate.enqueue(fn);

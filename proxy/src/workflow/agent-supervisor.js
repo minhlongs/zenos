@@ -74,7 +74,7 @@ class AgentSupervisor extends EventEmitter {
     this.lastHeartbeatTs = new Date(now).toISOString();
     const deadTasks = [];
 
-    for (const [taskId, task] of this.activeTasks.entries()) {
+    for (const task of this.activeTasks.values()) {
       const elapsed = now - task.lastHeartbeat;
       if (elapsed > this.deadManTimeoutMs) {
         deadTasks.push(task);
@@ -96,11 +96,7 @@ class AgentSupervisor extends EventEmitter {
     this.activeTasks.delete(task.taskId);
 
     if (task.jailId) {
-      const jails = ProcessJail.getActiveJails();
-      const target = jails.find(j => j.jailId === task.jailId);
-      if (target) {
-        ProcessJail.killAll('SIGKILL');
-      }
+      ProcessJail.killById(task.jailId, 'SIGKILL');
     }
 
     if (this.taskStore && typeof this.taskStore.updateTaskStatus === 'function') {
@@ -108,7 +104,9 @@ class AgentSupervisor extends EventEmitter {
         this.taskStore.updateTaskStatus(task.taskId, 'interrupted', {
           error: `Dead-man switch triggered: no heartbeat for ${this.deadManTimeoutMs}ms`
         });
-      } catch {}
+      } catch (_err) {
+        this.emit('supervisor_warning', { stage: 'updateTaskStatus', taskId: task.taskId });
+      }
     }
 
     if (this.goalManager && typeof this.goalManager.getStatus === 'function') {
@@ -118,7 +116,9 @@ class AgentSupervisor extends EventEmitter {
           this.goalManager.transitionTo(task.taskId, 'FAILED', {
             reason: 'Supervisor dead-man timeout'
           });
-        } catch {}
+        } catch (_err) {
+          this.emit('supervisor_warning', { stage: 'goalTransition', taskId: task.taskId });
+        }
       }
     }
 
@@ -133,7 +133,9 @@ class AgentSupervisor extends EventEmitter {
     if (this.taskStore && typeof this.taskStore.recoverDanglingTasks === 'function') {
       try {
         recovered = this.taskStore.recoverDanglingTasks();
-      } catch {}
+      } catch (_err) {
+        this.emit('supervisor_warning', { stage: 'recoverDanglingTasks' });
+      }
     }
 
     ProcessJail.killAll('SIGKILL');

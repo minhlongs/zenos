@@ -1,5 +1,5 @@
 // proxy/src/workflow/complexity-engine.js - Pure Node.js Code Complexity Engine
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'coverage', '.cache']);
@@ -74,9 +74,9 @@ function calculateMonolithScore({ totalLines, branchingCount, fanOut }) {
   return { monolithScore: rawScore, riskLevel };
 }
 
-function analyzeFile(filePath) {
+function analyzeFile(filePath, fsOpts = {}) {
   const resolved = path.resolve(filePath);
-  const content = fs.readFileSync(resolved, 'utf-8');
+  const content = fs.readFileSync(resolved, 'utf-8', fsOpts);
   const lineInfo = countLines(content);
   const branchingCount = countBranching(content);
   const branchingDensity = lineInfo.codeLines > 0 ? Number((branchingCount / lineInfo.codeLines).toFixed(2)) : 0;
@@ -101,7 +101,7 @@ function analyzeFile(filePath) {
   };
 }
 
-function analyzeDirectory(dirPath, options = {}) {
+function analyzeDirectory(dirPath, _options = {}) {
   const resolvedDir = path.resolve(dirPath);
   const results = [];
 
@@ -115,7 +115,7 @@ function analyzeDirectory(dirPath, options = {}) {
       if (entry.isDirectory()) {
         walk(fullPath);
       } else if (entry.isFile() && SUPPORTED_EXTS.has(path.extname(entry.name))) {
-        try { results.push(analyzeFile(fullPath)); } catch {}
+        try { results.push(analyzeFile(fullPath)); } catch (_err) { continue; }
       }
     }
   }

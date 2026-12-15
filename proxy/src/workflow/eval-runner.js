@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const os = require('node:os');
 const { EventEmitter } = require('node:events');

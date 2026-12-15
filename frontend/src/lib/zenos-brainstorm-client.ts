@@ -3,7 +3,7 @@
 
 import { BrainstormSession, ZenPlanDispatched } from '../types/brainstorm';
 
-const API_BASE = process.env.NEXT_PUBLIC_ZENOS_API_URL || 'http://localhost:4000';
+import { ZENOS_PROXY_URL as API_BASE } from './zenos-config';
 
 export async function startBrainstormSession(params: {
   topic: string;

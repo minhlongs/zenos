@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const { analyzeFile, analyzeDirectory, stripComments } = require('./complexity-engine');
 const { BlastRadiusEngine } = require('./blast-radius-engine');
@@ -28,7 +28,8 @@ function extractSeamNames(source, relPath) {
 class DeepCodeInspector {
   constructor(options = {}) {
     const rawRoot = path.resolve(options.rootDir || process.cwd());
-    this.rootDir = fs.existsSync(rawRoot) ? fs.realpathSync(rawRoot) : rawRoot;
+    const rootOpts = { roots: [rawRoot] };
+    this.rootDir = fs.existsSync(rawRoot, rootOpts) ? fs.realpathSync(rawRoot, rootOpts) : rawRoot;
     this.blastEngine = options.blastEngine || new BlastRadiusEngine({ rootDir: this.rootDir });
   }
 
@@ -37,10 +38,11 @@ class DeepCodeInspector {
     const rawAbs = path.isAbsolute(normalizedInput)
       ? normalizedInput
       : path.resolve(this.rootDir, normalizedInput);
-    const absPath = fs.existsSync(rawAbs) ? fs.realpathSync(rawAbs) : rawAbs;
+    const fsOpts = { roots: [this.rootDir] };
+    const absPath = fs.existsSync(rawAbs, fsOpts) ? fs.realpathSync(rawAbs, fsOpts) : rawAbs;
     const inWorkspace = absPath === this.rootDir || absPath.startsWith(this.rootDir + path.sep);
     const relPath = inWorkspace ? (path.relative(this.rootDir, absPath) || normalizedInput) : path.basename(normalizedInput);
-    const exists = inWorkspace && fs.existsSync(absPath) && fs.statSync(absPath).isFile();
+    const exists = inWorkspace && fs.existsSync(absPath, fsOpts) && fs.statSync(absPath, fsOpts).isFile();
 
     let comp = {
       totalLines: 140, codeLines: 115, branchingCount: 14, branchingDensity: 0.12,
@@ -53,9 +55,9 @@ class DeepCodeInspector {
     let detectedSeams = [];
 
     if (exists) {
-      comp = analyzeFile(absPath);
+      comp = analyzeFile(absPath, fsOpts);
       blast = this.blastEngine.calculateBlastRadius(relPath, cachedGraph);
-      detectedSeams = extractSeamNames(fs.readFileSync(absPath, 'utf-8'), relPath);
+      detectedSeams = extractSeamNames(fs.readFileSync(absPath, 'utf-8', fsOpts), relPath);
     } else {
       detectedSeams = extractSeamNames('', relPath);
     }

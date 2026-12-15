@@ -9,6 +9,19 @@ const APPROVAL_STATUS = {
   EXPIRED: 'expired'
 };
 
+const HIGH_RISK_ACTIONS = Object.freeze([
+  'prod_db_mutation',
+  'push_main',
+  'publish_package',
+  'billing_config_change',
+  'external_communication',
+  'secret_rotation'
+]);
+
+function isHighRiskAction(action) {
+  return typeof action === 'string' && HIGH_RISK_ACTIONS.includes(action);
+}
+
 class ApprovalGate {
   constructor(defaultTtlSeconds = 300) {
     this.defaultTtl = defaultTtlSeconds;
@@ -83,7 +96,7 @@ class ApprovalGate {
   listActive() {
     const now = Date.now();
     const list = [];
-    for (const [id, rec] of this.requests.entries()) {
+    for (const rec of this.requests.values()) {
       if (rec.status === APPROVAL_STATUS.PENDING && now > rec.expiresAtMs) {
         rec.status = APPROVAL_STATUS.EXPIRED;
       }
@@ -95,5 +108,7 @@ class ApprovalGate {
 
 module.exports = {
   ApprovalGate,
-  APPROVAL_STATUS
+  APPROVAL_STATUS,
+  HIGH_RISK_ACTIONS,
+  isHighRiskAction
 };

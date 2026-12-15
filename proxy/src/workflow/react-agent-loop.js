@@ -4,12 +4,14 @@ const EventEmitter = require('node:events');
 const crypto = require('node:crypto');
 const { ToolHarness } = require('./tool-harness');
 const { parseToolCalls } = require('./tool-parser');
-const { compactMessages, estimateTokens } = require('./context-compactor');
+const { compactMessages } = require('./context-compactor');
+const { ModelClientNotConfiguredError } = require('../model-client');
 
 class ReactAgentLoop extends EventEmitter {
   constructor(options = {}) {
     super();
     this.modelClient = options.modelClient || null;
+    this.strictModelClient = Boolean(options.strictModelClient);
     this.concurrencyGate = options.concurrencyGate || null;
     this.taskStore = options.taskStore || null;
     this.supervisor = options.supervisor || null;
@@ -40,7 +42,7 @@ Workflow Rules:
 3. If the task is finished, explain the result directly without <tool_call> tags.`;
   }
 
-  async run({ prompt, taskId = null, workspaceRoot = null, maxIterations = null } = {}) {
+  async run({ prompt, taskId = null, _workspaceRoot = null, maxIterations = null } = {}) {
     if (!prompt) throw new Error('prompt is required');
     const id = taskId || `agent_${crypto.randomUUID()}`;
     const limit = maxIterations || this.maxIterations;
@@ -141,14 +143,19 @@ Workflow Rules:
 
   async _callModel(messages) {
     if (!this.modelClient) {
-      // Default mock completion for standalone test harnesses if no client provided
+      if (this.strictModelClient || process.env.NODE_ENV === 'production') {
+        throw new ModelClientNotConfiguredError();
+      }
       return 'I have completed the task with no tools required.';
     }
 
-    const invoke = () => this.modelClient.chatCompletion({
-      model: this.model,
-      messages
-    });
+    const invoke = async () => {
+      if (typeof this.modelClient.chatCompletion === 'function') {
+        return await this.modelClient.chatCompletion({ model: this.model, messages });
+      }
+      const res = await this.modelClient.createChatCompletion({ model: this.model, messages });
+      return res?.choices?.[0]?.message?.content || '';
+    };
 
     if (this.concurrencyGate) {
       return await this.concurrencyGate.enqueue(invoke);

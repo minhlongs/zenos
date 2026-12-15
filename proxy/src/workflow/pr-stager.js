@@ -2,16 +2,26 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const { ConsensusGate } = require('./consensus-gate');
 const { BlastRadiusEngine } = require('./blast-radius-engine');
+
+function assertSafeGitRef(ref, label = 'branch') {
+  if (!ref || typeof ref !== 'string' || ref.startsWith('-') || ref.includes('..') || !/^[a-zA-Z0-9._/-]+$/.test(ref)) {
+    const err = new Error(`Invalid git ${label} name: ${ref}`);
+    err.statusCode = 400;
+    throw err;
+  }
+}
 
 class PrStager {
   constructor(options = {}) {
     this.workspaceRoot = options.workspaceRoot || process.cwd();
     this.consensusGate = options.consensusGate || new ConsensusGate();
+    this.approvalGate = options.approvalGate || null;
     this.blastEngine = options.blastRadiusEngine || new BlastRadiusEngine({ rootDir: this.workspaceRoot });
+    this.stagedReceipts = new Map();
   }
 
   execGit(args, cwd = this.workspaceRoot) {
@@ -90,20 +100,34 @@ class PrStager {
       auditorOverride = null
     } = params;
 
-    if (!worktreePath || !fs.existsSync(worktreePath)) {
-      throw new Error(`Invalid worktree path: ${worktreePath}`);
+    if (!worktreePath || !fs.existsSync(worktreePath, { roots: [this.workspaceRoot] })) {
+      const err = new Error(`Invalid worktree path: ${worktreePath}`);
+      err.statusCode = 403;
+      throw err;
     }
 
-    const diffSummary = this.getDiffSummary(worktreePath, baseBranch);
-    const auditorResult = auditorOverride || this.auditWorktreeInvariants(worktreePath, diffSummary.files);
+    assertSafeGitRef(baseBranch, 'baseBranch');
+    const safeWorktreePath = fs.resolveSafe(worktreePath, { roots: [this.workspaceRoot] });
+    const actualBranch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    assertSafeGitRef(actualBranch, 'branch');
+    if (branch && branch !== actualBranch) {
+      const err = new Error(`Branch mismatch: requested '${branch}' does not match worktree HEAD '${actualBranch}'`);
+      err.statusCode = 403;
+      throw err;
+    }
+    const headSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
+    const diffSummary = this.getDiffSummary(safeWorktreePath, baseBranch);
+    const auditorResult = auditorOverride || this.auditWorktreeInvariants(safeWorktreePath, diffSummary.files);
     const consensus = this.consensusGate.evaluate(verifierResult, auditorResult);
 
     const commitMessage = this.formatCommitMessage(type, scope, subject, body);
 
     const stagedPr = {
       id: id || `pr_${Date.now()}`,
-      branch,
+      worktreePath: safeWorktreePath,
+      branch: actualBranch,
       baseBranch,
+      headSha,
       commitMessage,
       consensus,
       diffSummary,
@@ -111,18 +135,54 @@ class PrStager {
       stagedAt: new Date().toISOString()
     };
 
+    if (stagedPr.approved) {
+      this.stagedReceipts.set(safeWorktreePath, stagedPr);
+    }
+
     return stagedPr;
   }
 
-  promote(worktreePath, baseBranch = 'main', branch = null) {
-    if (!branch) {
-      branch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], worktreePath);
+  promote(worktreePath, baseBranch = 'main', branch = null, options = {}) {
+    assertSafeGitRef(baseBranch, 'baseBranch');
+    const safeWorktreePath = fs.resolveSafe(worktreePath, { roots: [this.workspaceRoot] });
+    const receipt = this.stagedReceipts.get(safeWorktreePath);
+    if (!receipt || !receipt.approved || receipt.consensus?.status !== 'APPROVED') {
+      const err = new Error('Dual-key consensus receipt required before promote (stagePr must pass both keys first)');
+      err.statusCode = 403;
+      throw err;
     }
-    // Checkout base in main workspace and merge
+    const actualBranch = this.execGit(['rev-parse', '--abbrev-ref', 'HEAD'], safeWorktreePath);
+    assertSafeGitRef(actualBranch, 'branch');
+    if (branch && branch !== actualBranch) {
+      const err = new Error(`Branch mismatch: requested '${branch}' does not match worktree HEAD '${actualBranch}'`);
+      err.statusCode = 403;
+      throw err;
+    }
+    const currentHeadSha = this.execGit(['rev-parse', 'HEAD'], safeWorktreePath);
+    const branchRefSha = this.execGit(['rev-parse', '--verify', actualBranch], this.workspaceRoot);
+    if (
+      receipt.baseBranch !== baseBranch ||
+      receipt.branch !== actualBranch ||
+      receipt.headSha !== currentHeadSha ||
+      branchRefSha !== receipt.headSha
+    ) {
+      const err = new Error('Staged receipt mismatch: branch, baseBranch, or HEAD SHA changed since stagePr');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (this.approvalGate) {
+      const approvalId = options.approvalId;
+      if (!approvalId || !this.approvalGate.isApproved(approvalId)) {
+        const err = new Error('Human approval clearance required before promote');
+        err.statusCode = 403;
+        throw err;
+      }
+    }
     this.execGit(['checkout', baseBranch], this.workspaceRoot);
-    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${branch}'`, branch], this.workspaceRoot);
+    this.execGit(['merge', '--no-ff', '-m', `Merge branch '${actualBranch}'`, receipt.headSha], this.workspaceRoot);
     const mergeSha = this.execGit(['rev-parse', 'HEAD'], this.workspaceRoot);
-    return { success: true, baseBranch, branch, mergeSha };
+    this.stagedReceipts.delete(safeWorktreePath);
+    return { success: true, baseBranch, branch: actualBranch, mergeSha };
   }
 }
 

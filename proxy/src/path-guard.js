@@ -74,11 +74,6 @@ function validatePath(targetPath, allowedRoots = []) {
     throw new Error(`Access to sensitive path denied: ${targetPath}`);
   }
 
-  const withinSyntactic = normalizedRoots.some(root =>
-    absolute === root || absolute.startsWith(root + path.sep) ||
-    root === resolveRealPath(root)
-  );
-
   const withinReal = normalizedRoots.some(root =>
     realResolved === root || realResolved.startsWith(root + path.sep)
   );

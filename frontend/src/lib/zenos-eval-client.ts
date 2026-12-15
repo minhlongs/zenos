@@ -1,6 +1,6 @@
 import { EvalBenchmarkMeta, EvalRunSummary } from '../types/eval';
 
-const BASE_URL = process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:4000';
+import { ZENOS_PROXY_URL as BASE_URL } from './zenos-config';
 
 export async function fetchBenchmarks(): Promise<EvalBenchmarkMeta[]> {
   try {

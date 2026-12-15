@@ -1,0 +1,39 @@
+# OpenTelemetry Collector config — ZenOS (opt-in local observability)
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: "0.0.0.0:4317"
+
+processors:
+  attributes/strip_pii:
+    actions:
+      - key: user.email
+        action: delete
+      - key: api_key
+        action: delete
+      - key: bearer_token
+        action: delete
+
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 256
+
+exporters:
+  prometheus:
+    endpoint: "0.0.0.0:8889"
+    namespace: zenos
+    const_labels:
+      env: local
+      service: zenos-proxy
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/strip_pii, batch]
+      exporters: [prometheus]

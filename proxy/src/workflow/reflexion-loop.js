@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { DiagnosticExtractor } = require('./diagnostic-extractor.js');
@@ -87,7 +87,7 @@ class ReflexionLoop extends EventEmitter {
     return critique;
   }
 
-  async generatePatch({ task, targetFile, diag, critique }) {
+  async generatePatch({ task, targetFile, diag: _diag, critique }) {
     if (!this.modelClient) return null;
 
     const prompt = `You are a self-healing code repair assistant.

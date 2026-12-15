@@ -9,7 +9,8 @@ const SENSITIVE_HEADERS = new Set(['authorization', 'x-api-key', 'cookie', 'set-
 function dnsRebindingGuard(req, res, next) {
   const host = req.headers.host || '';
   const hostWithoutPort = host.split(':')[0].toLowerCase();
-  const allowed = hostWithoutPort === 'localhost' || hostWithoutPort === '127.0.0.1' || hostWithoutPort === '::1';
+  const allowDockerHost = process.env.ZENOS_ALLOW_DOCKER_HOST === '1' && hostWithoutPort === 'host.docker.internal';
+  const allowed = hostWithoutPort === 'localhost' || hostWithoutPort === '127.0.0.1' || hostWithoutPort === '::1' || allowDockerHost;
 
   if (!allowed) {
     return res.status(403).json({
@@ -30,8 +31,8 @@ function redactSecrets(text) {
   if (typeof text !== 'string') return text;
   return text
     .replace(/(sk-ant-[a-zA-Z0-9_-]{10,})/g, '[REDACTED_API_KEY]')
-    .replace(/(Bearer\s+)[a-zA-Z0-9_\-\.]{10,}/gi, '$1[REDACTED_TOKEN]')
-    .replace(/(api[_-]?key[:=]\s*)[a-zA-Z0-9_\-]{8,}/gi, '$1[REDACTED_KEY]');
+    .replace(/(Bearer\s+)[a-zA-Z0-9_.-]{10,}/gi, '$1[REDACTED_TOKEN]')
+    .replace(/(api[_-]?key[:=]\s*)[a-zA-Z0-9_-]{8,}/gi, '$1[REDACTED_KEY]');
 }
 
 /**

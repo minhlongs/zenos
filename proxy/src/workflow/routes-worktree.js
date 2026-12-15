@@ -11,7 +11,11 @@ function createWorktreeRouter(options = {}) {
   const workspaceRoot = options.workspaceRoot || process.cwd();
   const worktreeJail = options.worktreeJail || new WorktreeJail({ workspaceRoot });
   const blastEngine = options.blastRadiusEngine || new BlastRadiusEngine({ rootDir: workspaceRoot });
-  const prStager = options.prStager || new PrStager({ workspaceRoot, blastRadiusEngine: blastEngine });
+  const prStager = options.prStager || new PrStager({
+    workspaceRoot,
+    blastRadiusEngine: blastEngine,
+    approvalGate: options.approvalGate || null
+  });
   const broadcast = options.broadcast || (() => {});
 
   router.get('/list', (req, res) => {
@@ -43,7 +47,7 @@ function createWorktreeRouter(options = {}) {
       broadcast('worktree_removed', result);
       return res.status(200).json(result);
     } catch (err) {
-      return res.status(500).json({ error: err.message });
+      return res.status(err.statusCode || 500).json({ error: err.message });
     }
   });
 
@@ -85,14 +89,15 @@ function createWorktreeRouter(options = {}) {
   });
 
   router.post('/promote', (req, res) => {
-    const { worktreePath, baseBranch = 'main', branch } = req.body || {};
+    const { worktreePath, baseBranch = 'main', branch, approvalId } = req.body || {};
     if (!worktreePath) return res.status(400).json({ error: 'worktreePath is required' });
     try {
-      const result = prStager.promote(worktreePath, baseBranch, branch);
+      const result = prStager.promote(worktreePath, baseBranch, branch, { approvalId });
       broadcast('branch_promoted', result);
       return res.status(200).json(result);
     } catch (err) {
-      return res.status(500).json({ error: err.message });
+      const code = err.statusCode || (/outside allowed|sensitive|denied/i.test(err.message) ? 403 : 500);
+      return res.status(code).json({ error: err.message });
     }
   });
 

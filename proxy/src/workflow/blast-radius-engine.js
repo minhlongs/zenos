@@ -1,7 +1,7 @@
 // proxy/src/workflow/blast-radius-engine.js - Dependency Cartography & Blast Radius Engine
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 
 const IGNORED_DIRS = new Set(['node_modules', '.git', '.next', '.zenos', 'dist', 'build', 'coverage']);
@@ -14,7 +14,8 @@ function resolveImportPath(importerPath, importStr, rootDir) {
 
   for (const ext of ['', '.js', '.ts', '.tsx', '/index.js', '/index.ts']) {
     const candidate = path.normalize(resolvedBase + ext);
-    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+    const fsOpts = rootDir ? { roots: [rootDir] } : {};
+    if (fs.existsSync(candidate, fsOpts) && fs.statSync(candidate, fsOpts).isFile()) {
       return path.relative(rootDir, candidate);
     }
   }
@@ -45,9 +46,10 @@ class BlastRadiusEngine {
 
   buildGraph(targetDir = this.rootDir) {
     const files = [];
+    const fsOpts = { roots: [this.rootDir] };
     const scan = (dir) => {
-      if (!fs.existsSync(dir)) return;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!fs.existsSync(dir, fsOpts)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true }, fsOpts)) {
         if (entry.name.startsWith('.') && entry.name !== '.zenos') continue;
         if (entry.isDirectory()) {
           if (!IGNORED_DIRS.has(entry.name)) scan(path.join(dir, entry.name));
@@ -69,7 +71,7 @@ class BlastRadiusEngine {
     for (const file of files) {
       const rel = path.relative(this.rootDir, file);
       try {
-        const content = fs.readFileSync(file, 'utf-8');
+        const content = fs.readFileSync(file, 'utf-8', fsOpts);
         const fileImports = extractImports(file, content, this.rootDir);
         dependencies[rel] = fileImports;
         for (const imp of fileImports) {

@@ -1,11 +1,30 @@
 'use strict';
 
+const CONTEXT_BUDGET = Object.freeze({
+  systemPromptMax: 4000,
+  historyMax: 12000,
+  compactionTrigger: 10000,
+  toolOutputMax: 8000,
+  activeFileMax: 16000,
+  totalCeiling: 40000
+});
+
 /**
  * Estimates token count from raw text (~4 characters per token).
  */
 function estimateTokens(text) {
   if (typeof text !== 'string') return 0;
   return Math.ceil(text.length / 4);
+}
+
+/**
+ * Truncates oversized tool output to stay within CONTEXT_BUDGET.toolOutputMax tokens.
+ */
+function truncateToolOutput(text, maxTokens = CONTEXT_BUDGET.toolOutputMax) {
+  if (typeof text !== 'string') return '';
+  const maxChars = maxTokens * 4;
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, maxChars)}\n...[truncated to ${maxTokens} token budget]`;
 }
 
 /**
@@ -121,7 +140,9 @@ function compactMessages(messages, options = {}) {
 }
 
 module.exports = {
+  CONTEXT_BUDGET,
   estimateTokens,
   estimateMessageTokens,
+  truncateToolOutput,
   compactMessages
 };

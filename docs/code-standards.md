@@ -12,14 +12,10 @@
 - When a file approaches 180 lines, proactively split or extract helper modules.
 - New modules must be focused, single-responsibility units.
 
-### 2. Zero External Dependencies in Proxy
-- `proxy/` core must rely **exclusively on native Node.js built-ins**:
-  - `node:http`, `node:net`, `node:url` for networking
-  - `node:sqlite` for transactional state storage
-  - `node:crypto` for tokens, UUIDs, and hashing
-  - `node:fs` and `node:path` for workspace operations
-  - `node:events` for internal messaging and telemetry
-  - `node:child_process` for local test and tool execution
+### 2. Zero External Dependencies in `proxy/src/workflow/`
+- The HTTP shell in `proxy/` uses only `express`, `cors`, and `helmet` (declared in `proxy/package.json`).
+- Core workflow & engine modules in `proxy/src/workflow/` must rely **exclusively on native Node.js built-ins** (`node:http`, `node:net`, `node:url`, `node:sqlite`, `node:crypto`, `node:path`, `node:events`, `node:child_process`) and `proxy/src/workspace-fs.js` for confined file I/O.
+- Test and static-analysis tools (`fast-check`, `eslint`, `playwright`) belong strictly in `devDependencies`.
 
 ### 3. Apple Silicon Metal Protection
 - Concurrency limit is strictly enforced (default: 1) on local LLM calls to prevent Metal GPU memory exhaustion and thermal throttling.
@@ -32,7 +28,7 @@
 - Circuit breaker: maximum 5 automated iterations per step before escalating to human.
 
 ### 5. Security & Sandbox Boundaries
-- All workspace file reads/writes must pass through `path-guard.js`.
+- All workspace file reads/writes in `proxy/src/workflow/` must pass through `proxy/src/workspace-fs.js` (wrapping `path-guard.js`), enforced by ESLint `no-restricted-imports`.
 - Destructive commands must be intercepted by `command-guard.js`.
 - Consequential actions require human approval via `approval-gate.js`.
 

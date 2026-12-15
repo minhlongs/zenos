@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { triggerSwarmRun, fetchSwarmSessions, fetchSwarmSession } from '../lib/zenos-swarm-client';
 import { SwarmSession, SwarmRole, ArtifactType, SwarmArtifact } from '../types/swarm';
+import { useFactoryEvents } from '../hooks/useFactoryEvents';
 import { Play, RotateCw, Users, Lock, Unlock, ShieldAlert } from 'lucide-react';
 
 const ROLES: { role: SwarmRole; label: string; artifact: ArtifactType }[] = [
@@ -18,6 +19,7 @@ export function SwarmConsole() {
   const [isRunning, setIsRunning] = useState(false);
   const [session, setSession] = useState<SwarmSession | null>(null);
   const [activeTab, setActiveTab] = useState<ArtifactType>('SPEC');
+  const { subscribe } = useFactoryEvents();
 
   const loadLatest = useCallback(async () => {
     const list = await fetchSwarmSessions(1);
@@ -29,20 +31,16 @@ export function SwarmConsole() {
 
   useEffect(() => {
     loadLatest();
-    const url = `${process.env.NEXT_PUBLIC_ZENOS_URL || 'http://127.0.0.1:20129'}/v1/factory/events`;
-    const es = new EventSource(url);
-    es.onmessage = (e) => {
-      try {
-        const d = JSON.parse(e.data) as { type: string; payload?: Record<string, unknown>; sessionId?: string };
-        if (d.type?.startsWith('swarm_')) {
-          const sId = (d.payload?.sessionId as string) || d.sessionId || (d.payload?.id as string);
-          if (sId) fetchSwarmSession(sId).then((s) => s && setSession(s));
-          if (d.type === 'swarm_session_complete') setIsRunning(false);
+    return subscribe((d) => {
+      if (d.type?.startsWith('swarm_')) {
+        const sId = (d.payload?.sessionId as string) || d.sessionId || (d.payload?.id as string);
+        if (sId) fetchSwarmSession(sId).then((s) => s && setSession(s));
+        if (d.type === 'swarm_session_complete' || d.type === 'swarm_session_failed') {
+          setIsRunning(false);
         }
-      } catch { /* ignore non-json */ }
-    };
-    return () => es.close();
-  }, [loadLatest]);
+      }
+    });
+  }, [loadLatest, subscribe]);
 
   const handleLaunch = async () => {
     if (!objective.trim() || isRunning) return;

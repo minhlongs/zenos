@@ -2,7 +2,7 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 
 class WorktreeJail {
@@ -107,8 +107,16 @@ class WorktreeJail {
   }
 
   removeWorktree(id, options = {}) {
-    if (!id) throw new Error('Worktree ID is required');
-    const targetPath = path.join(this.worktreesDir, id);
+    if (!id || typeof id !== 'string') throw new Error('Worktree ID is required');
+    if (id.includes('..') || id.includes('/') || id.includes('\\') || !/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) {
+      const err = new Error(`Invalid worktree ID (path traversal rejected): ${id}`);
+      err.statusCode = 403;
+      throw err;
+    }
+    const targetPath = fs.resolveSafe(path.join(this.worktreesDir, id), {
+      roots: [this.worktreesDir],
+      write: true
+    });
     let branchName = null;
 
     const list = this.listWorktrees();

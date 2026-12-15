@@ -16,7 +16,7 @@ const BLOCKED_PATTERNS = [
 ];
 
 const DANGEROUS_PATTERNS = [
-  /\brm\s+(-[a-zA-Z]*f|[a-zA-Z0-9_\-\.\/]+)/i,
+  /\brm\s+(-[a-zA-Z]*f|[a-zA-Z0-9_./-]+)/i,
   /\bgit\s+reset\s+--hard/i,
   /\bgit\s+clean\s+-[a-zA-Z]*f/i,
   /\bgit\s+checkout\s+-[a-zA-Z]*f/i,
