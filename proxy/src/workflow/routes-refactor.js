@@ -2,21 +2,28 @@
 'use strict';
 
 const express = require('express');
+const os = require('node:os');
 const { analyzeDirectory } = require('./complexity-engine.js');
 const { generateSlicePlan, applyPlan } = require('./refactor-controller.js');
+const { resolveSafe } = require('../workspace-fs');
+const { classifyCommand, RISK_TIERS } = require('../command-guard');
 
 function createRefactorRouter(options = {}) {
   const router = express.Router();
+  const workspaceRoot = options.workspaceRoot || process.cwd();
   const broadcast = options.broadcast || (() => {});
+  const safeRoots = options.workspaceRoot ? [workspaceRoot] : [workspaceRoot, os.tmpdir()];
 
   router.post('/analyze', (req, res) => {
     try {
-      const { path: targetPath = process.cwd() } = req.body || {};
-      const result = analyzeDirectory(targetPath);
+      const { path: targetPath = workspaceRoot } = req.body || {};
+      const safePath = resolveSafe(targetPath, { roots: safeRoots });
+      const result = analyzeDirectory(safePath);
       broadcast('refactor_scan', { summary: result.summary, timestamp: new Date().toISOString() });
       return res.status(200).json(result);
     } catch (err) {
-      return res.status(500).json({ error: err.message });
+      const code = /outside allowed|sensitive|denied|Invalid path/i.test(err.message) ? 403 : 500;
+      return res.status(code).json({ error: err.message });
     }
   });
 
@@ -24,11 +31,13 @@ function createRefactorRouter(options = {}) {
     try {
       const { filePath } = req.body || {};
       if (!filePath) return res.status(400).json({ error: 'filePath is required' });
-      const plan = generateSlicePlan(filePath);
+      const safePath = resolveSafe(filePath, { roots: safeRoots });
+      const plan = generateSlicePlan(safePath);
       broadcast('refactor_plan', { filePath, newFilesCount: plan.newFiles.length });
       return res.status(200).json({ targetFile: filePath, plan });
     } catch (err) {
-      return res.status(400).json({ error: err.message });
+      const code = /outside allowed|sensitive|denied/i.test(err.message) ? 403 : 400;
+      return res.status(code).json({ error: err.message });
     }
   });
 
@@ -36,6 +45,20 @@ function createRefactorRouter(options = {}) {
     try {
       const { plan, testCommand } = req.body || {};
       if (!plan || !plan.targetFile) return res.status(400).json({ error: 'Valid plan is required' });
+
+      resolveSafe(plan.targetFile, { roots: safeRoots, write: true });
+      for (const f of plan.newFiles || []) {
+        resolveSafe(f.relativePath, { roots: safeRoots, write: true });
+      }
+      if (plan.barrelFacade?.relativePath) {
+        resolveSafe(plan.barrelFacade.relativePath, { roots: safeRoots, write: true });
+      }
+      if (testCommand) {
+        const risk = classifyCommand(testCommand);
+        if (risk.tier === RISK_TIERS.BLOCKED || risk.tier === RISK_TIERS.DANGEROUS) {
+          return res.status(403).json({ error: `Command blocked by policy (${risk.tier}): ${risk.reason}` });
+        }
+      }
 
       broadcast('refactor_start', { targetFile: plan.targetFile });
       const result = await applyPlan(plan, { testCommand });
@@ -48,8 +71,9 @@ function createRefactorRouter(options = {}) {
         return res.status(422).json(result);
       }
     } catch (err) {
+      const code = /outside allowed|sensitive|denied/i.test(err.message) ? 403 : 500;
       broadcast('refactor_rollback', { error: err.message });
-      return res.status(500).json({ error: err.message });
+      return res.status(code).json({ error: err.message });
     }
   });
 
@@ -59,6 +83,13 @@ function createRefactorRouter(options = {}) {
     res.setHeader('Connection', 'keep-alive');
     res.flushHeaders?.();
     res.write(': connected\n\n');
+    const keepalive = setInterval(() => {
+      if (!res.writableEnded) res.write(': ping\n\n');
+    }, 15000);
+    req.on('close', () => {
+      clearInterval(keepalive);
+      if (!res.writableEnded) res.end();
+    });
   });
 
   return router;

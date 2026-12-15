@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const { spawnSync } = require('node:child_process');
 const { validateFile } = require('./loc-guard');
 const { ProcessJail } = require('./process-jail');

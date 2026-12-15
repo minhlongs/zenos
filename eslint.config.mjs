@@ -41,6 +41,31 @@ export default [
     }
   },
   {
+    files: ['proxy/src/workflow/**/*.js'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'fs', message: 'Use ../workspace-fs instead of direct fs in proxy/src/workflow/.' },
+            { name: 'node:fs', message: 'Use ../workspace-fs instead of direct node:fs in proxy/src/workflow/.' }
+          ]
+        }
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.name='require'][arguments.0.value=/^(node:)?fs$/]",
+          message: 'Use ../workspace-fs instead of direct fs/node:fs in proxy/src/workflow/.'
+        },
+        {
+          selector: 'Literal[value=/127\\.0\\.0\\.1:4000|localhost:4000/]',
+          message: 'Do not hardcode legacy port 4000. Use port 20129.'
+        }
+      ]
+    }
+  },
+  {
     files: ['scripts/**/*.mjs', 'eslint.config.mjs'],
     languageOptions: {
       sourceType: 'module'

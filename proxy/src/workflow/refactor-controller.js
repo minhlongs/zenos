@@ -1,5 +1,5 @@
 // proxy/src/workflow/refactor-controller.js - AST-Guided Refactor Controller
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const { ConsensusGate } = require('./consensus-gate.js');
 const { CookRunner } = require('./cook-runner.js');
@@ -93,12 +93,13 @@ async function applyPlan(plan, options = {}) {
     const runResult = await cookRunner.runCycle({ maxLoops: 1, testCommand });
 
     const filesToValidate = [plan.targetFile, ...plan.newFiles.map(f => f.relativePath)];
-    let auditorResult = { approved: true, reason: 'All <= 200 LOC' };
-    try {
-      validateFiles(filesToValidate);
-    } catch (e) {
-      auditorResult = { approved: false, reason: e.message };
-    }
+    const locCheck = validateFiles(filesToValidate);
+    const auditorResult = locCheck.valid
+      ? { approved: true, reason: 'All <= 200 LOC' }
+      : {
+          approved: false,
+          reason: locCheck.violations.map(v => `${v.filePath}: ${v.lines} LOC`).join('; ')
+        };
 
     const consensus = gate.evaluate({
       verifierResult: {

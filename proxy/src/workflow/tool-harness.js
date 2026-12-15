@@ -1,6 +1,6 @@
 'use strict';
 
-const fs = require('node:fs');
+const fs = require('../workspace-fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { validatePath } = require('../path-guard');
